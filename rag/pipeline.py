@@ -24,7 +24,10 @@ Rules you must follow:
 
 
 def _page_label(pages: list[int]) -> str:
-    return f"p. {pages[0]}" if len(pages) == 1 else f"pp. {pages[0]}-{pages[-1]}"
+    """PDF page(s) plus the page number printed on the page (always PDF page + 1 in this document)."""
+    if len(pages) == 1:
+        return f"p. {pages[0]} (printed {pages[0] + 1})"
+    return f"pp. {pages[0]}-{pages[-1]} (printed {pages[0] + 1}-{pages[-1] + 1})"
 
 
 def _context(chunks: list[dict]) -> str:
@@ -50,10 +53,39 @@ def _sources(chunks: list[dict], used: list[int]) -> list[dict]:
     return out
 
 
-def answer(question: str) -> dict:
+REWRITE_PROMPT = """You turn a student's follow-up question into one standalone question about the university's
+academic regulations, using the earlier conversation only to fill in what the follow-up refers to.
+If the question is already standalone, return it unchanged. Reply with the question only, nothing else."""
+
+_FOLLOWUP_CUES = re.compile(r"\b(it|its|that|this|those|these|they|them|there|same|also|what about|how about|"
+                            r"and if|instead|then|such|above|previous)\b", re.I)
+
+
+def standalone_question(question: str, history: list[dict] | None) -> str:
+    """Rewrite a follow-up ("and in the summer term?") into a self-contained question, so retrieval
+    finds the right passages. Questions with no earlier turns, or long ones with no follow-up cues,
+    are used as they are."""
+    question = question.strip()
+    if not history or not question or llm.provider() == "none":
+        return question
+    if len(question.split()) > 14 and not _FOLLOWUP_CUES.search(question):
+        return question
+    convo = "\n".join(f"Student: {h.get('q', '')}\nAssistant: {h.get('a', '')[:400]}" for h in history[-2:])
+    try:
+        out = llm.chat(REWRITE_PROMPT, f"Earlier conversation:\n{convo}\n\nFollow-up: {question}\n\nStandalone question:")
+    except Exception:  # noqa: BLE001  rewriting is best-effort; fall back to the question as typed
+        return question
+    out = out.strip().strip('"').strip()
+    return out if 0 < len(out) < 400 else question
+
+
+def answer(question: str, history: list[dict] | None = None) -> dict:
     import time
     t0 = time.perf_counter()
-    r = _answer(question)
+    q = standalone_question(question, history)
+    r = _answer(q)
+    if q != question.strip():
+        r["interpreted_as"] = q
     r["latency_ms"] = int((time.perf_counter() - t0) * 1000)
     return r
 
@@ -84,17 +116,20 @@ def _answer(question: str) -> dict:
             "model": f"{llm.provider()}:{llm.model_name()}"}
 
 
-def answer_stream(question: str):
+def answer_stream(question: str, history: list[dict] | None = None):
     """Streaming version of answer(): yields {"type": "delta", "text": ...} events while the model
     writes, then one {"type": "final", ...} event holding the same fields answer() returns."""
     import time
     t0 = time.perf_counter()
-    question = question.strip()
+    typed = question.strip()
+    question = standalone_question(typed, history)
     chunks, best = retrieve(question) if question else ([], 0.0)
     best = round(best, 3)
 
     def final(payload: dict) -> dict:
         payload.update(type="final", best_similarity=best, latency_ms=int((time.perf_counter() - t0) * 1000))
+        if question != typed:
+            payload["interpreted_as"] = question
         return payload
 
     if not question or best < config.MIN_RELEVANCE or llm.provider() == "none":

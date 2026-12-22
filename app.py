@@ -50,6 +50,7 @@ app.add_middleware(RestoreVercelPath)
 
 class Ask(BaseModel):
     question: str
+    history: list[dict] = []  # earlier turns of this chat, [{"q": ..., "a": ...}], newest last
 
 
 @app.get("/")
@@ -107,7 +108,7 @@ def ask_stream(body: Ask):
 
     def gen():
         try:
-            for ev in answer_stream(body.question):
+            for ev in answer_stream(body.question, body.history):
                 yield json.dumps(ev) + "\n"
         except Exception as e:  # noqa: BLE001
             yield json.dumps({"type": "final", "answer": f"Error while answering: {e}", "sources": [],
@@ -118,7 +119,7 @@ def ask_stream(body: Ask):
 @app.post("/api/ask")
 def ask(body: Ask):
     try:
-        return answer(body.question)
+        return answer(body.question, body.history)
     except Exception as e:  # noqa: BLE001
         return {"answer": f"Error while answering: {e}", "sources": [], "found": False}
 

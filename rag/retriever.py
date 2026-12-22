@@ -14,8 +14,39 @@ how when where can i my me do does did will shall would should must have has had
 they them we you your if not no than then so such into under over per""".split())
 
 
+# document vocabulary for common short forms students type
+_ALIAS = {"sem": "semester", "sems": "semester", "exam": "examination", "exams": "examination",
+          "cgpa": "cgpa", "sgpa": "sgpa", "hod": "head of department"}
+_SUFFIXES = ("isation", "ization", "ations", "ation", "ised", "ized", "ising", "izing", "ings", "ing", "ed", "es", "s")
+
+
+def _stem(t: str) -> str:
+    """Light suffix stripping so 'hospitalised' and 'hospitalization' match in keyword search."""
+    for suf in _SUFFIXES:
+        if t.endswith(suf) and len(t) - len(suf) >= 4:
+            return t[: -len(suf)]
+    return t
+
+
 def _tok(text: str) -> list[str]:
-    return [t for t in re.findall(r"[a-z0-9+%.]+", text.lower().replace("-", " ")) if t not in _STOP]
+    words = re.findall(r"[a-z0-9+%.]+", text.lower().replace("-", " "))
+    words = " ".join(_ALIAS.get(w, w) for w in words).split()
+    return [_stem(t) for t in words if t not in _STOP]
+
+
+def correct_spelling(question: str, vocab: set[str]) -> str:
+    """Fix misspelt words ('minimun atendance') using the document's own vocabulary.
+    Only words of 4+ letters that are not in the document and have a very close match are changed."""
+    import difflib
+
+    def fix(m: re.Match) -> str:
+        w = m.group(0)
+        lw = w.lower()
+        if len(lw) < 4 or lw in vocab or lw in _STOP or lw in _ALIAS:
+            return w
+        best = difflib.get_close_matches(lw, vocab, n=1, cutoff=0.85)
+        return best[0] if best else w
+    return re.sub(r"[A-Za-z]+", fix, question)
 
 
 class BM25:
@@ -79,11 +110,13 @@ def _store():
     else:
         col = _NumpyCollection(chunks)
         from .onnx_embed import embed_query as eq
-    return col, chunks, {c["id"]: c for c in chunks}, BM25([c["text"] for c in chunks]), eq
+    vocab = {w for c in chunks for w in re.findall(r"[a-z]{4,}", c["text"].lower())}
+    return col, chunks, {c["id"]: c for c in chunks}, BM25([c["text"] for c in chunks]), eq, vocab
 
 
 def _run(question: str, k: int):
-    col, chunks, by_id, bm25, eq = _store()
+    col, chunks, by_id, bm25, eq, vocab = _store()
+    question = correct_spelling(question, vocab)
     q = eq(question)
     res = col.query(query_embeddings=[q.tolist() if hasattr(q, "tolist") else q], n_results=config.TOP_K_DENSE)
     dense_ids = res["ids"][0]
@@ -116,6 +149,7 @@ def _run(question: str, k: int):
                   for c in out],
         "best_similarity": round(best, 3),
         "threshold": config.MIN_RELEVANCE,
+        "searched_as": question,
     }
     return out, best, trace
 

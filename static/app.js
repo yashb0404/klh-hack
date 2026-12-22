@@ -22,10 +22,13 @@ function md(t) {
   return html + (list ? '</ul>' : '');
 }
 const pageLink = p => `/doc/KLH_Document.pdf#page=${p}`;
+// PDF page(s) plus the number printed on the page (always PDF page + 1 in this document)
+const pgl = pages => pages.length === 1 ? `p. ${pages[0]} (printed ${pages[0] + 1})`
+  : `pp. ${pages[0]}-${pages.at(-1)} (printed ${pages[0] + 1}-${pages.at(-1) + 1})`;
 
 // streaming ask: calls onDelta(textSoFar), resolves with final payload
-async function askStream(question, onDelta) {
-  const res = await fetch('/api/ask/stream', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({question})});
+async function askStream(question, onDelta, history = []) {
+  const res = await fetch('/api/ask/stream', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({question, history})});
   const reader = res.body.getReader(), dec = new TextDecoder();
   let buf = '', text = '', final = null;
   for (;;) {
@@ -96,12 +99,14 @@ form.addEventListener('submit', async e => {
   chat.appendChild(wrap); scroller.scrollTop = scroller.scrollHeight;
   const card = wrap.querySelector('.a-card');
   let r;
-  try { r = await askStream(question, text => { card.innerHTML = md(text); scroller.scrollTop = scroller.scrollHeight; }); }
+  // the last two answered turns, so follow-ups like "and in the summer term?" keep their context
+  const history = answers.filter(a => a && a.found).slice(-2).map(a => ({q: a.interpreted_as || a.question, a: a.answer}));
+  try { r = await askStream(question, text => { card.innerHTML = md(text); scroller.scrollTop = scroller.scrollHeight; }, history); }
   catch (err) { r = {answer: 'The server did not answer. Check that app.py is running, then ask again.', sources: [], found: false}; }
   r.question = question; answers[idx] = r;
   const tabs = r.sources.map(s => `<span class="ptab" data-ref="${s.ref}"><b>${s.ref}</b>${esc(s.section)}<span class="pg">${s.page_label}</span></span>`).join('');
   card.innerHTML = md(r.answer) + (tabs ? `<div class="tabs">${tabs}</div>` : '') +
-    (r.latency_ms ? `<div class="meta">${(r.latency_ms / 1000).toFixed(1)} s${r.best_similarity ? ' · relevance ' + r.best_similarity.toFixed(2) : ''}</div>` : '');
+    (r.latency_ms ? `<div class="meta">${r.interpreted_as ? 'Read as: "' + esc(r.interpreted_as) + '" · ' : ''}${(r.latency_ms / 1000).toFixed(1)} s${r.best_similarity ? ' · relevance ' + r.best_similarity.toFixed(2) : ''}</div>` : '');
   if (r.found === false) card.classList.add('na');
   card.onclick = e => { const t = e.target.closest('.ptab,.cite'); showEvidence(idx, t ? (t.dataset.ref || t.textContent) : null); };
   showEvidence(idx);
@@ -166,7 +171,7 @@ async function initKb() {
   list.querySelector('li')?.click();
 }
 function renderChunks(cs, query = '') {
-  $('#kbView').innerHTML = cs.length ? cs.map(c => `<div class="chunk"><div class="chunk-h">${c.id} · ${esc(c.section)} · <a class="ev-p" href="${pageLink(c.pages[0])}" target="_blank">p.${c.pages.join(',')} ↗</a>${c.has_table ? '<span class="pill tbl">table</span>' : ''}</div>
+  $('#kbView').innerHTML = cs.length ? cs.map(c => `<div class="chunk"><div class="chunk-h">${c.id} · ${esc(c.section)} · <a class="ev-p" href="${pageLink(c.pages[0])}" target="_blank">${pgl(c.pages)} ↗</a>${c.has_table ? '<span class="pill tbl">table</span>' : ''}</div>
     <pre>${query ? highlight(c.text.split('\n').slice(1).join('\n'), query) : esc(c.text.split('\n').slice(1).join('\n'))}</pre></div>`).join('')
     : '<p class="empty">No chunk contains that text. Try a shorter word.</p>';
 }
