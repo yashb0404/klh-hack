@@ -18,11 +18,13 @@ It uses only `data/KLH_Document.pdf` and cites the section name and page for eve
 ## Setup
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-full.txt   # full install: indexing, OCR, ChromaDB
 cp .env.example .env          # then put your ANTHROPIC_API_KEY (or another provider key) in .env
 python -m rag.ingest          # parse PDF + OCR tables -> chunks -> ChromaDB (chroma_db/)
 python app.py                 # open http://localhost:8000
 ```
+
+**Deploy on Vercel (one deploy, pages + API):** import the GitHub repo at vercel.com/new, add the environment variable `ANTHROPIC_API_KEY`, and deploy. Vercel installs the slim `requirements.txt`: the same bge-small-en-v1.5 model as a quantized ONNX file (`models/bge-small-onnx/`, made by `scripts_export_onnx.py`) and numpy search over `chroma_db/vectors_onnx.npy`, the vectors exported from the ChromaDB index. ChromaDB and torch are used locally to build the index; they are too large for Vercel's 250 MB function limit.
 
 **Deploy (Hugging Face Spaces, Docker):** create a Docker Space, add `ANTHROPIC_API_KEY` under *Settings → Variables and secrets*, then push this repo to it. The Dockerfile installs CPU-only torch, caches the embedding model and rebuilds ChromaDB from `chroma_db/chunks.json` (`python -m rag.ingest --from-chunks`), so no OCR runs in the container.
 

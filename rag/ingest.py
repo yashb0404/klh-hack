@@ -399,6 +399,19 @@ def store_chunks(chunks: list[dict]) -> None:
     (config.CHROMA_DIR / "chunks.json").write_text(json.dumps(chunks, indent=1, ensure_ascii=False),
                                                    encoding="utf-8")
     print(f"Indexed {len(chunks)} chunks into {config.CHROMA_DIR}")
+    export_onnx_vectors(chunks)
+
+
+def export_onnx_vectors(chunks: list[dict]) -> None:
+    """Also write chunk vectors from the ONNX copy of bge-small, for the slim (Vercel) deployment,
+    which searches them with numpy instead of running ChromaDB."""
+    import numpy as np
+    from .onnx_embed import ONNX_DIR, encode
+    if not (ONNX_DIR / "model_quantized.onnx").exists():
+        print("[info] no ONNX model found; skipping vectors_onnx.npy (run scripts_export_onnx.py)")
+        return
+    np.save(config.CHROMA_DIR / "vectors_onnx.npy", encode([c["text"] for c in chunks]))
+    print(f"Exported {len(chunks)} ONNX vectors to {config.CHROMA_DIR / 'vectors_onnx.npy'}")
 
 
 def build_index() -> list[dict]:
@@ -414,7 +427,9 @@ def build_index() -> list[dict]:
 
 if __name__ == "__main__":
     import sys
-    if "--from-chunks" in sys.argv:
+    if "--onnx-vectors" in sys.argv:
+        export_onnx_vectors(json.loads((config.CHROMA_DIR / "chunks.json").read_text(encoding="utf-8")))
+    elif "--from-chunks" in sys.argv:
         # rebuild the vector index from the saved chunks.json (no PDF parsing / OCR needed)
         store_chunks(json.loads((config.CHROMA_DIR / "chunks.json").read_text(encoding="utf-8")))
     else:

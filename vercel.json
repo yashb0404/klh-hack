@@ -1,0 +1,9 @@
+{
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 60,
+      "includeFiles": "{app.py,tests_queries.py,rag/**,static/**,data/**,models/**,chroma_db/chunks.json,chroma_db/vectors_onnx.npy}"
+    }
+  },
+  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }]
+}

@@ -1,0 +1,11 @@
+chromadb>=1.0
+sentence-transformers>=3.0
+torch
+pymupdf>=1.24
+rapidocr_onnxruntime
+opencv-python
+numpy
+fastapi
+uvicorn
+anthropic
+openai

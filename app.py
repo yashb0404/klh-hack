@@ -1,13 +1,14 @@
 """Web portal: FastAPI backend + single-page chat UI.
 Run:  python app.py   then open http://localhost:8000
 """
-from rag.embeddings import _model  # load torch before onnxruntime/chromadb (Windows DLL order)
+from rag.retriever import vector_backend
 
-_model()
+if vector_backend() == "chroma":
+    from rag.embeddings import _model  # load torch before onnxruntime/chromadb (Windows DLL order)
+    _model()
 
 from pathlib import Path  # noqa: E402
 
-import uvicorn  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
 from fastapi.responses import FileResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
@@ -50,8 +51,7 @@ def stats():
         s["chunks"] += 1
         s["pages"].update(c["pages"])
         s["tables"] += int(c["has_table"])
-    import fitz
-    pages = fitz.open(config.PDF_PATH).page_count
+    pages = max(p for c in chunks for p in c["pages"])
     return {
         "pages": pages, "chunks": len(chunks), "sections": len(sections),
         "tables": sum(int(c["has_table"]) for c in chunks),
@@ -104,4 +104,6 @@ def ask(body: Ask):
 
 if __name__ == "__main__":
     import os
+
+    import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "8000")))

@@ -5,3 +5,4 @@ __pycache__/
 # the vector index is rebuilt from chunks.json (python -m rag.ingest --from-chunks)
 chroma_db/*
 !chroma_db/chunks.json
+!chroma_db/vectors_onnx.npy
