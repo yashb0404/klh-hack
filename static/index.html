@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rulebook · KL University Academic Rules Assistant</title>
+<link rel="icon" href="https://upload.wikimedia.org/wikipedia/en/thumb/7/78/KL_University_logo.svg/250px-KL_University_logo.svg.png">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+</head><body><div class="app">
+<aside class="side">
+  <a class="brand" href="#/ask"><span class="brand-logo"><img src="https://upload.wikimedia.org/wikipedia/en/thumb/7/78/KL_University_logo.svg/250px-KL_University_logo.svg.png" alt="KL University logo" onerror="this.parentNode.classList.add('fallback');this.remove()"></span>
+  <span class="brand-text"><b>Rulebook</b><small>KL Deemed to be University</small></span></a>
+  <nav class="nav">
+    <a href="#/ask" data-page="ask"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/></svg><span>Ask</span></a>
+    <a href="#/how" data-page="how"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7.5 12h4l5-6M11.5 12l5 6"/></svg><span>How it works</span></a>
+    <a href="#/kb" data-page="kb"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 10h8M8 14h8M8 18h5"/></svg><span>Knowledge base</span></a>
+    <a href="#/eval" data-page="eval"><svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg><span>Evaluation</span></a>
+  </nav>
+  <div class="side-foot"><span>Y25 B.Tech · AI &amp; DS regulations</span><span>GENesis AI 1.0 Hackathon · 2026</span></div>
+</aside>
+
+<section class="page" id="page-ask"><div class="ask">
+  <div class="chat-col">
+    <div class="scroller" id="scroller"><div class="chat" id="chat">
+      <div class="hero" id="hero">
+        <p class="eyebrow">Y25 B.Tech · Artificial Intelligence &amp; Data Science</p>
+        <h1>Ask the <span class="marker">rulebook</span>.</h1>
+        <p class="lede">Answers come only from the official regulations, with the section and page each fact came from.</p>
+        <div class="topics" id="topics"></div>
+      </div>
+    </div></div>
+    <form class="composer" id="form">
+      <textarea id="q" rows="1" placeholder="Ask about attendance, grades, credits, exams…" aria-label="Your question"></textarea>
+      <button type="submit" id="send" aria-label="Ask"><svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
+    </form>
+  </div>
+  <aside class="evidence"><header><h2>Evidence</h2><span class="muted" id="evMeta"></span></header>
+    <div id="evBody" class="ev-body"><p class="empty">The passages behind an answer show up here, with the words from your question highlighted.</p></div>
+  </aside>
+</div></section>
+
+<section class="page" id="page-how" hidden><div class="wrap">
+  <p class="eyebrow">System</p><h1 class="h1">How an answer is made</h1>
+  <p class="lede">Two pipelines. The first reads the PDF once and builds the index. The second runs for every question.</p>
+  <div class="lane"><div class="lane-head"><span class="tag tag-blue">Indexing</span><span class="muted">runs once · <code>python -m rag.ingest</code></span></div><div class="flow" id="flowIndex"></div></div>
+  <div class="lane"><div class="lane-head"><span class="tag tag-mint">Answering</span><span class="muted">runs for every question</span></div><div class="flow" id="flowAnswer"></div></div>
+  <div class="card trace">
+    <div class="trace-head"><div><h2>Live retrieval trace</h2><p class="muted">What each search stage returns for a question, before the LLM sees anything.</p></div>
+      <form id="traceForm" class="inline-form"><input id="traceQ" value="Who is eligible for a betterment exam?" aria-label="Question to trace"><button class="btn" type="submit">Trace</button></form></div>
+    <div id="traceOut"><p class="empty">Run a trace to compare the meaning, keyword and fused rankings.</p></div>
+  </div>
+  <div class="design-grid">
+    <div class="card"><h3>Chunking</h3><p>Sections are found from the PDF's heading style. Chunks never cross a section and stay under ~1,100 characters, with one paragraph of overlap. Each table stays whole, with its caption.</p></div>
+    <div class="card"><h3>Tables</h3><p>Vector tables become <code>Header: value</code> rows. The grading tables are images, so their grid lines are detected and each cell is read by OCR.</p></div>
+    <div class="card"><h3>Retrieval</h3><p>bge-small-en-v1.5 vectors in ChromaDB match meaning; BM25 matches exact terms like "condonation". Reciprocal Rank Fusion merges both; the top 7 chunks go to the LLM.</p></div>
+    <div class="card"><h3>Grounding</h3><p>The prompt allows only the numbered passages and needs a <code>[n]</code> citation per fact. A relevance gate and an exact "not available" reply handle out-of-scope questions.</p></div>
+  </div>
+</div></section>
+
+<section class="page" id="page-kb" hidden><div class="wrap">
+  <p class="eyebrow">Index</p><h1 class="h1">Knowledge base</h1>
+  <p class="lede">Everything the assistant can read: each section and chunk stored in ChromaDB.</p>
+  <div class="stats" id="kbStats"></div>
+  <div class="kb"><div class="card kb-list"><input id="kbFilter" placeholder="Search all chunks…" aria-label="Search chunks"><ul id="kbSections"></ul></div>
+  <div class="kb-view" id="kbView"><p class="empty">Pick a section to read its chunks.</p></div></div>
+</div></section>
+
+<section class="page" id="page-eval" hidden><div class="wrap">
+  <div class="row-between"><div><p class="eyebrow">Test set</p><h1 class="h1">Evaluation</h1>
+    <p class="lede">The 10 handout queries plus out-of-scope probes. Answers are generated live, never stored.</p></div>
+    <button class="btn btn-lg" id="runAll">Run all</button></div>
+  <div class="stats" id="evalStats"></div>
+  <h3 class="group-title">Handout queries</h3><div id="evalHandout" class="eval-list"></div>
+  <h3 class="group-title">Out-of-scope probes <span class="muted">· expected reply: not available</span></h3><div id="evalOos" class="eval-list"></div>
+</div></section>
+</div><script src="/static/app.js"></script></body></html>
