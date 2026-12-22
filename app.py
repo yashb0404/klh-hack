@@ -27,19 +27,25 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 app.mount("/doc", StaticFiles(directory=config.PDF_PATH.parent), name="doc")
 
 
-from fastapi import Request  # noqa: E402
-from fastapi.responses import JSONResponse  # noqa: E402
-from starlette.exceptions import HTTPException as StarletteHTTPException  # noqa: E402
+class RestoreVercelPath:
+    """vercel.json rewrites every request to /api/index?__path=<original path>; put the original
+    path back before routing. Does nothing when running locally."""
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            from urllib.parse import parse_qsl, urlencode
+            params = parse_qsl(scope.get("query_string", b"").decode(), keep_blank_values=True)
+            original = next((v for k, v in params if k == "__path"), None)
+            if original is not None:
+                path = "/" + original.lstrip("/")
+                rest = urlencode([(k, v) for k, v in params if k != "__path"])
+                scope = dict(scope, path=path, raw_path=path.encode(), query_string=rest.encode())
+        await self.inner(scope, receive, send)
 
 
-@app.exception_handler(StarletteHTTPException)
-async def not_found_debug(request: Request, exc: StarletteHTTPException):
-    # report what path actually reached the app (helps diagnose host rewrites)
-    body = {"detail": exc.detail}
-    if exc.status_code == 404:
-        body.update(path=request.url.path, root_path=request.scope.get("root_path", ""),
-                    query=request.url.query, entry=__file__)
-    return JSONResponse(body, status_code=exc.status_code)
+app.add_middleware(RestoreVercelPath)
 
 
 class Ask(BaseModel):
