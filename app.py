@@ -27,6 +27,21 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 app.mount("/doc", StaticFiles(directory=config.PDF_PATH.parent), name="doc")
 
 
+from fastapi import Request  # noqa: E402
+from fastapi.responses import JSONResponse  # noqa: E402
+from starlette.exceptions import HTTPException as StarletteHTTPException  # noqa: E402
+
+
+@app.exception_handler(StarletteHTTPException)
+async def not_found_debug(request: Request, exc: StarletteHTTPException):
+    # report what path actually reached the app (helps diagnose host rewrites)
+    body = {"detail": exc.detail}
+    if exc.status_code == 404:
+        body.update(path=request.url.path, root_path=request.scope.get("root_path", ""),
+                    query=request.url.query, entry=__file__)
+    return JSONResponse(body, status_code=exc.status_code)
+
+
 class Ask(BaseModel):
     question: str
 
